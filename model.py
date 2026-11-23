@@ -32,6 +32,8 @@ class FeedForwardBlock(nn.Module):
         # (batch, seq_len, d_model) --> (batch, seq_len, d_ff) --> (batch, seq_len, d_model)
         return self.linear_2(self.dropout(torch.relu(self.linear_1(x))))
 
+
+
 class InputEmbeddings(nn.Module): # 1st
 
     def __init__(self, d_model: int, vocab_size: int) -> None:
