@@ -20,6 +20,7 @@ class LayerNormalization(nn.Module):
         return self.alpha * (x - mean) / (std + self.eps) + self.bias
 
 
+
 class FeedForwardBlock(nn.Module):
 
     def __init__(self, d_model: int, d_ff: int, dropout: float) -> None:
@@ -46,7 +47,9 @@ class InputEmbeddings(nn.Module): # 1st
         # (batch, seq_len) --> (batch, seq_len, d_model)
         # Multiply by sqrt(d_model) to scale the embeddings according to the paper
         return self.embedding(x) * math.sqrt(self.d_model)
+  
     
+
 class PositionalEncoding(nn.Module): # 2nd
 
     def __init__(self, d_model: int, seq_len: int, dropout: float) -> None:
@@ -72,6 +75,7 @@ class PositionalEncoding(nn.Module): # 2nd
     def forward(self, x):
         x = x + (self.pe[:, :x.shape[1], :]).requires_grad_(False) # (batch, seq_len, d_model)
         return self.dropout(x)
+
 
 
 class ResidualConnection(nn.Module):  
