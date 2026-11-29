@@ -2,7 +2,13 @@ import torch
 import torch.nn as nn
 import math
 
-class LayerNormalization(nn.Module):
+class LayerNormalization(nn.Module): # 3rd
+    '''Layer normalization is a technique used to normalize the inputs of a neural network layer.
+       lets suppose we have 3 embeddings of size 512, then we will calculate the mean and std of 
+       each embedding and then we will normalize each embedding using the formula:
+
+       x_normalized = alpha * (x - mean) / (std + self.eps) + self.bias
+    '''
 
     def __init__(self, features: int, eps:float=10**-6) -> None:
         super().__init__()
@@ -21,7 +27,15 @@ class LayerNormalization(nn.Module):
 
 
 
-class FeedForwardBlock(nn.Module):
+class FeedForwardBlock(nn.Module): # 4th
+
+    '''It's just a simple feed forward neural network with one hidden layer. 
+    It takes an input of size d_model and outputs a vector of size d_model. 
+    The hidden layer has size d_ff. The activation function used is ReLU. 
+    Dropout is applied after the first linear layer to prevent overfitting.
+
+    Here d_ff size is = 2024, d_model size is = 512, dropout is = 0.1
+    '''
 
     def __init__(self, d_model: int, d_ff: int, dropout: float) -> None:
         super().__init__()
@@ -36,44 +50,87 @@ class FeedForwardBlock(nn.Module):
 
 
 class InputEmbeddings(nn.Module): # 1st
+    '''Input embedding layer that converts input tokens into dense vectors of fixed size (d_model).
+       for an example,
+
+       [ 'your', 'cat', 'is', 'a', 'lovely', 'cat' ]
+           |       |     |      |      |       | 
+       [  105     6587  5475   12     9875    6587 ]
+
+    -> After that ids are converted into dense vectors of size d_model using nn.Embedding layer.
+       d_model is the size of the dense vector representation of each token. 
+       The embedding layer is initialized with random weights and is learned during training. 
+       The output of the embedding layer is scaled by sqrt(d_model) to ensure that the variance
+       of the embeddings is not too large or too small. This scaling is important for the stability 
+       of the model during training.
+
+       -> in our case the size of the dense vector representation of each token is 512.
+    '''
 
     def __init__(self, d_model: int, vocab_size: int) -> None:
-        super().__init__()
+        super().__init__() # super class constructor to initialize the nn.Module class
         self.d_model = d_model
         self.vocab_size = vocab_size
+
+        '''self.embedding(torch.tensor([105])) -> [0.21, -0.32, 0.45, 0.17, ...]
+           x -> [105, 6587, 5475, 12, 9875, 6587]
+           will get from self.embedding :
+           [[0.21, -0.32, 0.45, 0.17, ...],
+            [0.31, -0.23, 0.4, 0.001, ...],
+            ...
+            [0.21, -0.02, 0.05, 0.18, ...]]
+        '''
         self.embedding = nn.Embedding(vocab_size, d_model)
 
-    def forward(self, x):
+    def forward(self, x): # this forward method is use to convert the input token ids into dense vectors of size d_model, where 'x' is the input token ids of shape (batch, seq_len)
         # (batch, seq_len) --> (batch, seq_len, d_model)
         # Multiply by sqrt(d_model) to scale the embeddings according to the paper
-        return self.embedding(x) * math.sqrt(self.d_model)
+        return self.embedding(x) * math.sqrt(self.d_model) # we are scaling the embeddings by sqrt(d_model) to ensure that the variance of the embeddings is not too large or too small. This scaling is important for the stability of the model during training.
   
     
 
 class PositionalEncoding(nn.Module): # 2nd
+    '''Positional encoding layer is used to inject information 
+       about the absolute position of the tokens in the sequence.
+    '''
+    def __init__(self, d_model: int, seq_len: int, dropout: float) -> None: # def __init__ is a constructor method.
+        super().__init__() #This calls the constructor of the parent class (nn.Module).
+        self.d_model = d_model # 512
+        self.seq_len = seq_len # length of the input sequence -> 100
+        self.dropout = nn.Dropout(dropout) # use dropout to prevent overfitting during training
 
-    def __init__(self, d_model: int, seq_len: int, dropout: float) -> None:
-        super().__init__()
-        self.d_model = d_model
-        self.seq_len = seq_len
-        self.dropout = nn.Dropout(dropout)
-        # Create a matrix of shape (seq_len, d_model)
+    
+        # Create a zero matrix of shape (seq_len, d_model) -> (100 X 512)
         pe = torch.zeros(seq_len, d_model)
         # Create a vector of shape (seq_len)
-        position = torch.arange(0, seq_len, dtype=torch.float).unsqueeze(1) # (seq_len, 1)
+        position = torch.arange(0, seq_len, dtype=torch.float).unsqueeze(1) # (seq_len, 1) -> (100, 1) - unsqueeze(1) adds a dimension at index 1, means we converting row vector to column vector or add a dimension in the last.
+
+
         # Create a vector of shape (d_model)
-        div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model)) # (d_model / 2)
+        div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model)) # if 'd_model' = 6, exp([0, 2, 4] * [ln(10000)}/{d_model]) = [1, 0.0464, 0.00215]
+
+
         # Apply sine to even indices
         pe[:, 0::2] = torch.sin(position * div_term) # sin(position * (10000 ** (2i / d_model)) # start from 0, step by 2 -> 0, 2, 4, 6...
         # Apply cosine to odd indices
         pe[:, 1::2] = torch.cos(position * div_term) # cos(position * (10000 ** (2i / d_model)) # start from 1, step by 2 -> 1, 3, 5, 7...
+
+
         # Add a batch dimension to the positional encoding
         pe = pe.unsqueeze(0) # (1, seq_len, d_model)
+
+
         # Register the positional encoding as a buffer
+        '''when we register a buffer, it means that the positional 
+           encoding will be saved as part of the model's 
+           state_dict, but it will not be updated during training. 
+           This is important because we want the positional encoding to 
+           remain fixed and not be learned by the model.
+        '''
         self.register_buffer('pe', pe)
 
     def forward(self, x):
-        x = x + (self.pe[:, :x.shape[1], :]).requires_grad_(False) # (batch, seq_len, d_model)
+        x = x + (self.pe[:, :x.shape[1], :]).requires_grad_(False) # x(final) = x(embeddings) + Positional_Encoding.
         return self.dropout(x)
 
 
@@ -89,7 +146,9 @@ class ResidualConnection(nn.Module):
             return x + self.dropout(sublayer(self.norm(x)))
 
 
-class MultiHeadAttentionBlock(nn.Module):
+class MultiHeadAttentionBlock(nn.Module): # 5th
+    '''
+    '''
 
     def __init__(self, d_model: int, h: int, dropout: float) -> None:
         super().__init__()
@@ -97,15 +156,16 @@ class MultiHeadAttentionBlock(nn.Module):
         self.h = h # Number of heads
         # Make sure d_model is divisible by h
         assert d_model % h == 0, "d_model is not divisible by h"
+        self.d_k = d_model // h # Dimension of vector seen by each head, here (512 / 8 = 64)
 
-        self.d_k = d_model // h # Dimension of vector seen by each head
+    
         self.w_q = nn.Linear(d_model, d_model, bias=False) # Wq
         self.w_k = nn.Linear(d_model, d_model, bias=False) # Wk
         self.w_v = nn.Linear(d_model, d_model, bias=False) # Wv
         self.w_o = nn.Linear(d_model, d_model, bias=False) # Wo
         self.dropout = nn.Dropout(dropout)
 
-    @staticmethod
+    @staticmethod # here we are using static method because we don't need to access any instance variables or methods of the class. We just need to perform a calculation based on the input parameters.
     def attention(query, key, value, mask, dropout: nn.Dropout):
         d_k = query.shape[-1]
         # Just apply the formula from the paper
